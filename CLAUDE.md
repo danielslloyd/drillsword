@@ -13,7 +13,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 1. **Main Application** ([index.html](index.html))
    - Single-page application with vanilla JavaScript (ES6 modules)
    - No build system or package manager
-   - Skeleton CSS framework for responsive layout
+   - Hand-written CSS in a `<style>` block (normalize.css only); Skeleton is no longer loaded
 
 2. **Data Files**
    - `bible_obj.js` - Bible metadata (66 books with chapter/verse counts, ESV omitted verses list)
@@ -44,14 +44,15 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
    - **Default**: Easy difficulty + English language
    - **ESV Translation Display**: For non-English modes, ESV translation is shown below the answer after submission
 
-2. **Scoring Algorithm** ([index.html:625-642](index.html#L625-L642))
+2. **Scoring Algorithm** (`score()` in index.html)
    - Uses verse distance calculation (accounts for verse position in entire Bible)
    - Score formula: `max(0, floor((10000 - distance^1.5) / 100))`
+   - Revealing the hint (a further-reading title) costs `HINT_COST` (25) points, floored at 0
    - Career score persists via cookies
 
 3. **URL Sharing**
    - Uses `?v=` parameter with hashed verse index
-   - Hash function at [index.html:336-344](index.html#L336-L344)
+   - `hash()` / `unhash()` in index.html; a shared link opens that verse in English
 
 ## Development
 
@@ -83,10 +84,11 @@ This is a static HTML/CSS/JS application:
 
 ### Fonts
 
-- **English/ESV**: Amiri, GFS Didot, Frank Ruhl Libre (Google Fonts)
-- **Greek**: GFS Didot (primary)
-- **Hebrew**: Frank Ruhl Libre (primary)
-- Font file included: `GentiumBookPlus-Regular.woff2`
+- **English, Latin and all UI**: EB Garamond (Google Fonts); UI labels use small caps
+- **Greek**: GFS Didot
+- **Hebrew**: Frank Ruhl Libre
+- ESV "LORD"/"GOD" are rendered as Lord/God in small caps
+- `GentiumBookPlus-Regular.woff2` is in the repo but no longer used
 
 ## Key Implementation Details
 
@@ -116,17 +118,18 @@ This is a static HTML/CSS/JS application:
 ### Book Recommendations
 
 - Amazon affiliate links stored in `rec_obj.js`
-- Displayed based on current verse's book
-- Random selection from available recommendations for that book
+- Random selection from the recommendations for the current verse's book
+- Shown blurred as a paid hint before answering; shown freely after answering
 
 ## Important Notes
 
 - **Game Mechanics**: This is a reference-guessing quiz game, not a memorization tool
-- **UI Layout**:
-  - Two independent control rows: Difficulty (Easy/Medium/Hard) and Language (English/Greek/Hebrew/Latin)
-  - ESV translation displayed below answer for non-English modes
+- **UI Layout** ("Manuscript Page"):
+  - Centered single column; wordmark, then difficulty (left) and language (right) as small-caps text buttons
+  - Light/dark theme via `data-theme` on `<html>`, saved in localStorage (`drillsword-theme`), defaulting to the system setting
+  - After answering: reference, points, ESV translation (non-English modes) and a canon map (`drawCanonMap()`): the whole Bible as a line with both marks, plus a magnified strip between guess and answer for spans under a quarter of the canon
 - **Cookie Storage**: Career scores stored in `document.cookie` (no expiration set)
-- **Inline JavaScript**: All application logic in `<script type="module">` block starting at [index.html:154](index.html#L154)
+- **Inline JavaScript**: All application logic in the `<script type="module">` block near the end of index.html
 - **Timer Feature**: Hidden by default, tracks time for each verse (max 30 seconds)
 - **Attribution**:
   - SBLGNT Greek text requires attribution per license (commented in code)
@@ -151,7 +154,7 @@ drillsword/
 ├── SF_2014-02-26_LAT_VULGHETZENAUER_*.xml  # Source Vulgate XML
 ├── css/
 │   ├── normalize.css
-│   └── skeleton.css
+│   └── skeleton.css   # no longer loaded
 ├── images/             # UI icons and images
 ├── .htaccess           # Apache config for hosting
 └── GentiumBookPlus-Regular.woff2  # Font file
