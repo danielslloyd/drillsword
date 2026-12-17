@@ -5,6 +5,58 @@
  */
 
 const fs = require('fs');
+const { renumberPsalms, vulgateToHebrew } = require('./psalm_versification.js');
+
+// English psalms (by English number) where the Vulgate runs 1 verse ahead at the start,
+// nearly always because it numbers the superscription as verse 1. In Psalms 13 and 53 the
+// title shares verse 1 with the text, but a later break restores the same offset.
+const VULGATE_PSALM_SHIFTS = Object.fromEntries([
+    3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 18, 19, 20, 21, 22, 30, 31, 34, 36, 38, 39, 40, 41, 42,
+    44, 45, 46, 47, 48, 49, 53, 55, 56, 57, 58, 59, 61, 62, 63, 64, 65, 67, 68, 69, 70, 72, 75,
+    76, 77, 80, 81, 83, 84, 85, 88, 89, 92, 100, 102, 108, 109, 140, 142, 146
+].map(c => [c, 1]).concat([51, 52, 54, 60].map(c => [c, 2])));   // two-verse titles
+
+// Vulgate verses whose breaks differ from the English, keyed by Vulgate chapter:verse.
+// {to: [English verses], at: [text that starts each later piece]} sends the verse there;
+// {shift: n} resets the offset from that verse to the end of the psalm.
+const VULGATE_PSALM_OVERRIDES = {
+    '2:13':   { to: [12] },                                            // Ps 2:12b
+    '4:6':    { to: [5, 6], at: ['multi dicunt'] },
+    '4:7':    { to: [6, 7], at: ['dedisti'] },
+    '4:10':   { to: [8] },
+    '5:11':   { to: [9, 10], at: ['iudica illos'] },
+    '8:8':    { to: [6, 7], at: ['oves et boves'] },
+    '12:2':   { to: [2] },                                             // Ps 13
+    '12:6':   { to: [5, 6], at: ['cantabo Domino'] },
+    '15:10':  { to: [10, 11], at: ['Notas mihi'] },                    // Ps 16
+    '37:12':  { to: [11, 12], at: ['et vim faciebant'] },              // Ps 38
+    '38:12':  { to: [10, 11], at: ['in increpationibus'] },            // Ps 39
+    '43:22':  { to: [21, 22], at: ['Quoniam propter te'] },            // Ps 44
+    '43:23':  { shift: 0 },
+    '52:6':   { to: [4, 5], at: ['illic trepidaverunt'] },             // Ps 53
+    '55:11':  { to: [10, 11], at: ['in Deo speravi'] },                // Ps 56
+    '55:12':  { shift: 0 },
+    '62:3':   { to: [1, 2], at: ['sic in sancto'] },                   // Ps 63
+    '69:4':   { to: [2, 3], at: ['Avertantur statim'] },               // Ps 70
+    '71:2':   { to: [1, 2], at: ['Iudicare populum'] },                // Ps 72
+    '71:3':   { shift: 0 },
+    '77:54':  { to: [54, 55], at: ['Et eiecit'] },                     // Ps 78
+    '83:8':   { to: [6, 7], at: ['ibunt de virtute'] },                // Ps 84
+    '83:13':  { to: [11, 12], at: ['Domine virtutum'] },
+    '99:2':   { to: [1, 2], at: ['servite Domino'] },                  // Ps 100
+    '99:3':   { shift: 0 },
+    '106:2':  { to: [2, 3], at: ['et de regionibus'] },                // Ps 107
+    '108:2':  { to: [1, 2], at: ['quia os peccatoris'] },              // Ps 109
+    '108:3':  { shift: 0 },
+    '108:17': { to: [16] },
+    '108:18': { to: [17, 18], at: ['Et induit'] },
+    '119:7':  { to: [6, 7], at: ['eram pacificus'] },                  // Ps 120
+    '123:5':  { to: [4, 5], at: ['forsitan pertransisset'] },          // Ps 124
+    '129:4':  { to: [4, 5], at: ['Sustinuit anima'] },                 // Ps 130
+    '145:2':  { to: [1, 2, 3], at: ['laudabo Dominum', 'Nolite confidere'] }, // Ps 146
+    '145:3':  { shift: 0 },
+    '148:14': { to: [13, 14], at: ['et exaltavit cornu'] }
+};
 
 // Book name mapping from Vulgate to standard Protestant canon numbering
 const BOOK_MAP = {
@@ -45,6 +97,10 @@ function parseVulgate(xmlContent) {
         const bookNum = BOOK_MAP[bookName];
         console.log(`Processing ${bookName} (book ${bookNum})`);
 
+        // Create canonical reference (use "Psalms" for display)
+        const displayName = bookName === "Psalm" ? "Psalms" : bookName;
+        const bookVerses = [];
+
         // Parse chapters
         const chapterRegex = /<CHAPTER[^>]*cnumber="(\d+)"[^>]*>([\s\S]*?)<\/CHAPTER>/g;
 
@@ -58,29 +114,46 @@ function parseVulgate(xmlContent) {
 
             let verseMatch;
             while ((verseMatch = verseRegex.exec(chapterContent)) !== null) {
-                const verseNum = parseInt(verseMatch[1]);
-                const verseText = verseMatch[2].trim();
-
-                // Create verse query in BBBCCCVVV format
-                const query = String(bookNum).padStart(3, '0') +
-                             String(chapterNum).padStart(3, '0') +
-                             String(verseNum).padStart(3, '0');
-
-                // Create canonical reference (use "Psalms" for display)
-                const displayName = bookName === "Psalm" ? "Psalms" : bookName;
-                const canonical = `${displayName} ${chapterNum}:${verseNum}`;
-
-                const verseObj = {
-                    canonical: canonical,
-                    passages: [verseText],
-                    query: query
-                };
-
-                verses.push(verseObj);
+                bookVerses.push({
+                    chapter: chapterNum,
+                    verse: parseInt(verseMatch[1]),
+                    text: verseMatch[2].trim()
+                });
             }
+        }
+
+        const numbered = bookNum === 19 ? renumberVulgatePsalms(bookVerses) : bookVerses;
+        for (const { chapter, verse, text } of numbered) {
+            // Create verse query in BBBCCCVVV format
+            const query = String(bookNum).padStart(3, '0') +
+                         String(chapter).padStart(3, '0') +
+                         String(verse).padStart(3, '0');
+
+            verses.push({
+                canonical: `${displayName} ${chapter}:${verse}`,
+                passages: [text],
+                query: query
+            });
         }
     }
 
+    return verses;
+}
+
+/**
+ * The Vulgate numbers the Psalms its own way. Renumber them to the English (ESV)
+ * numbering the game scores against; see psalm_versification.js.
+ */
+function renumberVulgatePsalms(psalmVerses) {
+    const { verses, problems } = renumberPsalms(psalmVerses, {
+        toEnglishChapter: vulgateToHebrew,
+        shifts: VULGATE_PSALM_SHIFTS,
+        overrides: VULGATE_PSALM_OVERRIDES
+    });
+    if (problems.length) {
+        throw new Error('Psalm renumbering failed:\n  ' + problems.join('\n  '));
+    }
+    console.log(`Renumbered Psalms: ${psalmVerses.length} Vulgate verses -> ${verses.length} English verses`);
     return verses;
 }
 

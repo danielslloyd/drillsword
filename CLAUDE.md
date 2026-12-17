@@ -20,7 +20,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
    - `easy_med.js` - Pre-loaded ESV verses for easy/medium difficulty (50 verses for easy, ~500 for medium)
    - `greek.js` - Koine Greek New Testament verses (SBLGNT text)
    - `hebrew.js` - Hebrew Old Testament verses (WLC text)
-   - `latin.js` - Latin Vulgate verses (Vulgata Clementina, 31,434 verses)
+   - `latin.js` - Latin Vulgate verses (Vulgata Clementina, 31,368 verses)
    - `rec_obj.js` - Book recommendations (Amazon links) for each Bible book
    - `chapters/` - Pre-fetched verse data in JSON format, organized as `BBBCCC.json` (e.g., `001001.json` for Genesis 1)
 
@@ -107,6 +107,7 @@ This is a static HTML/CSS/JS application:
 - Located in `chapters/` directory
 - Format: `BBBCCC.json` (e.g., `001001.json` = Genesis 1)
 - Contains all verses for that chapter with Hebrew/Greek text
+- Not loaded by the app; Psalms here still use Hebrew numbering (superscription as verse 1)
 - Structure: `{"query":"BBBCCC", "verses":[{}, {verse1}, {verse2}, ...]}`
 
 ### Validation
@@ -137,6 +138,12 @@ This is a static HTML/CSS/JS application:
 - **Vulgate XML**: `SF_2014-02-26_LAT_VULGHETZENAUER_(VULGATA CLEMENTINA HETZENAUER EDITORE).xml` - source file for Latin mode
   - Parsed by `parse_vulgate.js` to generate `latin.js`
   - Only includes 66 Protestant canon books (deuterocanonical books excluded)
+- **Psalm numbering**: Psalms in `latin.js` and `hebrew.js` use English (ESV) numbering, so references, scoring and the ESV gloss line up
+  - Both sources number superscriptions as verse 1 (or 1-2); these are folded into verse 1
+  - The Vulgate also numbers Psalms 10-147 one lower (joins 9-10 and 114-115, splits 116 and 147); `parse_vulgate.js` maps them, with per-verse overrides where breaks differ
+  - Shared logic lives in `psalm_versification.js`; `fix_hebrew_psalms.js` applied it to `hebrew.js` (no generator for that file; rerunning is a no-op)
+  - Verse breaks inside a few Latin psalms still differ slightly from the ESV; verse ranges always match
+  - Other books still use their source numbering: about 76 Hebrew and 71 Latin chapters outside Psalms have verse counts that differ from the ESV (e.g. Hebrew Joel 3-4, Malachi 3:19-24)
 
 ## File Organization
 
@@ -151,6 +158,9 @@ drillsword/
 ├── rec_obj.js          # Book recommendations
 ├── chapters/           # Pre-fetched verse JSON files (Hebrew/Greek)
 ├── parse_vulgate.js    # Script to generate latin.js from XML
+├── parse_vulgate.py    # Older Python generator (no Psalm renumbering; use the .js one)
+├── psalm_versification.js  # Renumbers Psalms to ESV (used by the two scripts below)
+├── fix_hebrew_psalms.js    # One-off: renumbered Psalms in hebrew.js
 ├── SF_2014-02-26_LAT_VULGHETZENAUER_*.xml  # Source Vulgate XML
 ├── css/
 │   ├── normalize.css
@@ -171,5 +181,6 @@ node parse_vulgate.js
 This will:
 - Parse the Vulgata Clementina XML file
 - Extract all 66 Protestant canon books (skipping deuterocanonical books)
-- Generate `latin.js` with 31,434 verses in the correct format
+- Renumber the Psalms to English numbering (fails loudly if any psalm doesn't match the ESV verse counts)
+- Generate `latin.js` with 31,368 verses in the correct format
 - Map book names (handles "Psalm" vs "Psalms" naming difference)

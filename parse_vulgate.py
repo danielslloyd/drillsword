@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Parse Vulgate XML and generate latin.js file"""
+"""Parse Vulgate XML and generate latin.js file
+
+Superseded by parse_vulgate.js, which also renumbers the Psalms to English (ESV)
+numbering. Output from this script keeps Vulgate Psalm numbering; do not use it
+to regenerate latin.js.
+"""
 
 import xml.etree.ElementTree as ET
 import json
