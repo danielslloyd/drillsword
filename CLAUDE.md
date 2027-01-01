@@ -13,14 +13,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 1. **Main Application** ([index.html](index.html))
    - Single-page application with vanilla JavaScript (ES6 modules)
    - No build system or package manager
-   - Skeleton CSS framework for responsive layout
+   - Hand-written CSS in a `<style>` block (normalize.css only); Skeleton is no longer loaded
 
 2. **Data Files**
    - `bible_obj.js` - Bible metadata (66 books with chapter/verse counts, ESV omitted verses list)
    - `easy_med.js` - Pre-loaded ESV verses for easy/medium difficulty (50 verses for easy, ~500 for medium)
    - `greek.js` - Koine Greek New Testament verses (SBLGNT text)
-   - `hebrew.js` - Hebrew Old Testament verses (WLC text)
-   - `latin.js` - Latin Vulgate verses (Vulgata Clementina, 31,434 verses)
+   - `hebrew.js` - Hebrew Old Testament verses (WLC text), renumbered to English verse numbering
+   - `latin.js` - Latin Vulgate verses (Vulgata Clementina, 31,099 verses), English verse numbering
    - `rec_obj.js` - Book recommendations (Amazon links) for each Bible book
    - `chapters/` - Pre-fetched verse data in JSON format, organized as `BBBCCC.json` (e.g., `001001.json` for Genesis 1)
 
@@ -44,14 +44,15 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
    - **Default**: Easy difficulty + English language
    - **ESV Translation Display**: For non-English modes, ESV translation is shown below the answer after submission
 
-2. **Scoring Algorithm** ([index.html:625-642](index.html#L625-L642))
+2. **Scoring Algorithm** (`score()` in index.html)
    - Uses verse distance calculation (accounts for verse position in entire Bible)
    - Score formula: `max(0, floor((10000 - distance^1.5) / 100))`
+   - Revealing the hint (a further-reading title) costs `HINT_COST` (25) points, floored at 0
    - Career score persists via cookies
 
 3. **URL Sharing**
    - Uses `?v=` parameter with hashed verse index
-   - Hash function at [index.html:336-344](index.html#L336-L344)
+   - `hash()` / `unhash()` in index.html; a shared link opens that verse in English
 
 ## Development
 
@@ -83,10 +84,11 @@ This is a static HTML/CSS/JS application:
 
 ### Fonts
 
-- **English/ESV**: Amiri, GFS Didot, Frank Ruhl Libre (Google Fonts)
-- **Greek**: GFS Didot (primary)
-- **Hebrew**: Frank Ruhl Libre (primary)
-- Font file included: `GentiumBookPlus-Regular.woff2`
+- **English, Latin and all UI**: EB Garamond (Google Fonts); UI labels use small caps
+- **Greek**: GFS Didot
+- **Hebrew**: Frank Ruhl Libre
+- ESV "LORD"/"GOD" are rendered as Lord/God in small caps
+- `GentiumBookPlus-Regular.woff2` is in the repo but no longer used
 
 ## Key Implementation Details
 
@@ -105,6 +107,7 @@ This is a static HTML/CSS/JS application:
 - Located in `chapters/` directory
 - Format: `BBBCCC.json` (e.g., `001001.json` = Genesis 1)
 - Contains all verses for that chapter with Hebrew/Greek text
+- Not loaded by the app; still in Hebrew verse numbering (e.g. Psalm superscriptions as verse 1, Malachi 3:19-24)
 - Structure: `{"query":"BBBCCC", "verses":[{}, {verse1}, {verse2}, ...]}`
 
 ### Validation
@@ -116,17 +119,18 @@ This is a static HTML/CSS/JS application:
 ### Book Recommendations
 
 - Amazon affiliate links stored in `rec_obj.js`
-- Displayed based on current verse's book
-- Random selection from available recommendations for that book
+- Random selection from the recommendations for the current verse's book
+- Shown blurred as a paid hint before answering; shown freely after answering
 
 ## Important Notes
 
 - **Game Mechanics**: This is a reference-guessing quiz game, not a memorization tool
-- **UI Layout**:
-  - Two independent control rows: Difficulty (Easy/Medium/Hard) and Language (English/Greek/Hebrew/Latin)
-  - ESV translation displayed below answer for non-English modes
+- **UI Layout** ("Manuscript Page"):
+  - Centered single column; wordmark, then difficulty (left) and language (right) as small-caps text buttons
+  - Light/dark theme via `data-theme` on `<html>`, saved in localStorage (`drillsword-theme`), defaulting to the system setting
+  - After answering: reference, points, ESV translation (non-English modes) and a canon map (`drawCanonMap()`): the whole Bible as a line with both marks, plus a magnified strip between guess and answer for spans under a quarter of the canon
 - **Cookie Storage**: Career scores stored in `document.cookie` (no expiration set)
-- **Inline JavaScript**: All application logic in `<script type="module">` block starting at [index.html:154](index.html#L154)
+- **Inline JavaScript**: All application logic in the `<script type="module">` block near the end of index.html
 - **Timer Feature**: Hidden by default, tracks time for each verse (max 30 seconds)
 - **Attribution**:
   - SBLGNT Greek text requires attribution per license (commented in code)
@@ -134,6 +138,14 @@ This is a static HTML/CSS/JS application:
 - **Vulgate XML**: `SF_2014-02-26_LAT_VULGHETZENAUER_(VULGATA CLEMENTINA HETZENAUER EDITORE).xml` - source file for Latin mode
   - Parsed by `parse_vulgate.js` to generate `latin.js`
   - Only includes 66 Protestant canon books (deuterocanonical books excluded)
+- **Verse numbering**: `latin.js` and `hebrew.js` use English (ESV) chapter and verse numbering throughout, so references, scoring and the ESV gloss line up
+  - Shared logic and rule format in `versification.js` (`remapVerses`, `renumberPsalms`, `checkAgainstEsv`)
+  - Hebrew: chapter breaks moved per the standard Hebrew-to-English table (e.g. Malachi 3:19-24 = 4:1-6, Joel 3-4, Daniel 3:31-4:34); rules in `fix_hebrew_versification.js`, which rewrote `hebrew.js` in place (no generator for that file; it marks the file and refuses to run twice)
+  - Latin: rules in `parse_vulgate.js`; Jerome's joined or split verses are cut or merged to match, and the Greek additions to Esther (10:4-16:24) and Daniel (3:24-90, 13-14) are left out
+  - Psalms: superscriptions (verse 1 or 1-2 in both sources) are folded into verse 1; the Vulgate's Psalm numbers (9-10 and 114-115 joined, 116 and 147 split) are mapped
+  - Both scripts fail if any reference falls outside the ESV or an ESV verse goes missing unexpectedly. Known gaps: Hebrew Nehemiah 7:68; Latin Genesis 49:32, Exodus 40:14-15, Song 1:1
+  - Where a chapter's verse count already matched, verse breaks can still fall a phrase apart from the ESV
+  - 332 Hebrew verses that the original scrape had cut short or garbled (at mid-verse ס/פ marks, ketiv/qere and large letters, e.g. Exodus 22:27, Deuteronomy 6:4) were restored from tanach.us (UXLC 2.6 consonants). Ketiv/qere is given as the qere (read) form, as in the rest of the file
 
 ## File Organization
 
@@ -148,10 +160,13 @@ drillsword/
 ├── rec_obj.js          # Book recommendations
 ├── chapters/           # Pre-fetched verse JSON files (Hebrew/Greek)
 ├── parse_vulgate.js    # Script to generate latin.js from XML
+├── parse_vulgate.py    # Older Python generator (no renumbering; use the .js one)
+├── versification.js    # Renumbers verses to ESV (used by parse_vulgate.js and fix_hebrew_versification.js)
+├── fix_hebrew_versification.js  # One-off: renumbered hebrew.js to ESV
 ├── SF_2014-02-26_LAT_VULGHETZENAUER_*.xml  # Source Vulgate XML
 ├── css/
 │   ├── normalize.css
-│   └── skeleton.css
+│   └── skeleton.css   # no longer loaded
 ├── images/             # UI icons and images
 ├── .htaccess           # Apache config for hosting
 └── GentiumBookPlus-Regular.woff2  # Font file
@@ -168,5 +183,6 @@ node parse_vulgate.js
 This will:
 - Parse the Vulgata Clementina XML file
 - Extract all 66 Protestant canon books (skipping deuterocanonical books)
-- Generate `latin.js` with 31,434 verses in the correct format
+- Renumber every book to English (ESV) numbering (fails loudly if a reference isn't in the ESV or an ESV verse goes missing unexpectedly)
+- Generate `latin.js` with 31,099 verses in the correct format
 - Map book names (handles "Psalm" vs "Psalms" naming difference)
