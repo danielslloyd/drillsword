@@ -145,7 +145,7 @@ This is a static HTML/CSS/JS application:
   - Psalms: superscriptions (verse 1 or 1-2 in both sources) are folded into verse 1; the Vulgate's Psalm numbers (9-10 and 114-115 joined, 116 and 147 split) are mapped
   - Both scripts fail if any reference falls outside the ESV or an ESV verse goes missing unexpectedly. Known gaps: Hebrew Nehemiah 7:68; Latin Genesis 49:32, Exodus 40:14-15, Song 1:1
   - Where a chapter's verse count already matched, verse breaks can still fall a phrase apart from the ESV
-  - About 60 Hebrew verses are truncated where the source had a mid-verse paragraph mark (e.g. Exodus 22:27, Deuteronomy 5:21); not yet fixed
+  - 332 Hebrew verses that the original scrape had cut short or garbled (at mid-verse ס/פ marks, ketiv/qere and large letters, e.g. Exodus 22:27, Deuteronomy 6:4) were restored from tanach.us (UXLC 2.6 consonants). Ketiv/qere is given as the qere (read) form, as in the rest of the file
 
 ## File Organization
 
